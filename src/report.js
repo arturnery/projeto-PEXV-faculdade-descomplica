@@ -1,0 +1,89 @@
+/**
+ * Saídas do app: o relatório de WhatsApp que o dono já usava e a
+ * exportação em CSV.
+ *
+ * O CSV existe porque a v1 só tinha o localStorage como armazenamento e o
+ * próprio README avisava, em negrito, que limpar o navegador apagava tudo.
+ * Um "backup" que não pode ser reimportado não é backup.
+ */
+
+import { formatarCentavos } from './money.js';
+import { calcularTotais, fiadosEmAberto, ROTULO_TIPO } from './sales.js';
+import { formatarDataBR } from './storage.js';
+
+function horaDe(venda) {
+  const data = new Date(venda.registradaEm);
+  if (Number.isNaN(data.getTime())) return '--:--';
+  return data.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
+/** Relatório do dia em texto, com a formatação em negrito do WhatsApp. */
+export function gerarTextoWhatsApp(iso, vendas) {
+  const totais = calcularTotais(vendas);
+  const linhas = [
+    `*VENDAS DO DIA - ${formatarDataBR(iso)}*`,
+    '',
+    `*TOTAL GERAL:* R$ ${formatarCentavos(totais.total)}`,
+    '--------------------------------',
+    `Dinheiro: R$ ${formatarCentavos(totais.DINHEIRO)}`,
+    `Cartão: R$ ${formatarCentavos(totais.CARTAO)}`,
+    `Fiado: R$ ${formatarCentavos(totais.FIADO)}`,
+    '',
+  ];
+
+  if (vendas.length === 0) {
+    linhas.push('Nenhuma venda registrada.');
+  } else {
+    linhas.push('*DETALHES DAS VENDAS:*');
+    for (const venda of [...vendas].reverse()) {
+      const cliente = venda.cliente ? ` - ${venda.cliente}` : '';
+      linhas.push(
+        `${horaDe(venda)} • ${venda.quantidade}x ${venda.produto} • ` +
+          `R$ ${formatarCentavos(venda.valorCentavos)} (${ROTULO_TIPO[venda.tipo] ?? venda.tipo}${cliente})`,
+      );
+    }
+  }
+
+  const emAberto = fiadosEmAberto(vendas);
+  if (emAberto.length > 0) {
+    linhas.push('', '*FIADO EM ABERTO (hoje):*');
+    for (const registro of emAberto) {
+      linhas.push(`${registro.cliente}: R$ ${formatarCentavos(registro.totalCentavos)}`);
+    }
+  }
+
+  linhas.push('', '*Relatório gerado pelo Venda do Dia.*');
+  return linhas.join('\n');
+}
+
+/** Escapa um campo para CSV, no formato que o Excel brasileiro entende. */
+function campoCSV(valor) {
+  const texto = String(valor ?? '');
+  if (/[";\n\r]/.test(texto)) {
+    return `"${texto.replace(/"/g, '""')}"`;
+  }
+  return texto;
+}
+
+/**
+ * CSV de todas as vendas. Usa ponto e vírgula porque o Excel em português
+ * abre vírgula como separador decimal e embaralharia as colunas.
+ */
+export function gerarCSV(vendas) {
+  const cabecalho = ['Data', 'Hora', 'Produto', 'Quantidade', 'Valor', 'Pagamento', 'Cliente', 'Fiado pago em'];
+
+  const linhas = vendas.map((venda) => [
+    formatarDataBR(venda.data ?? venda.registradaEm.slice(0, 10)),
+    horaDe(venda),
+    venda.produto,
+    venda.quantidade,
+    formatarCentavos(venda.valorCentavos),
+    ROTULO_TIPO[venda.tipo] ?? venda.tipo,
+    venda.cliente ?? '',
+    venda.pagoEm ? formatarDataBR(venda.pagoEm.slice(0, 10)) : '',
+  ]);
+
+  return [cabecalho, ...linhas]
+    .map((linha) => linha.map(campoCSV).join(';'))
+    .join('\r\n');
+}

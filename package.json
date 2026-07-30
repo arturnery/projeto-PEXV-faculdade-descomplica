@@ -1,0 +1,24 @@
+{
+  "name": "venda-do-dia",
+  "version": "2.0.0",
+  "description": "Controle de vendas diárias para pequenos comércios. Projeto de extensão (PEX V) da faculdade Descomplica.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dev": "npx --yes serve ."
+  },
+  "keywords": [
+    "pwa",
+    "offline-first",
+    "vanilla-js",
+    "pex-v"
+  ],
+  "author": "Artur Matoso Nery",
+  "license": "MIT",
+  "devDependencies": {
+    "jsdom": "^30.0.1",
+    "vitest": "^3.2.7"
+  }
+}
