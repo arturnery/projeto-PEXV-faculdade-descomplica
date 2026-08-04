@@ -35,7 +35,8 @@ Estas restrições vieram do usuário, não da minha preferência técnica, e ex
 
 ## Demonstração
 
-[ADICIONAR AQUI: screenshot atualizado das três abas — Hoje, Fiado e Histórico. O print antigo do README mostrava a v1 e não vale mais.]
+<img width="1869" height="1015" alt="image" src="https://github.com/user-attachments/assets/83206329-8233-4bc1-8a96-3e68bad9c6b1" />
+
 
 ## Funcionalidades
 
