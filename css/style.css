@@ -14,6 +14,20 @@
   --cinza-500: #64748b;
   --cinza-200: #e2e8f0;
   --cinza-100: #f1f5f9;
+
+  /*
+   * Cor de fundo de botão, separada da escala de cinza.
+   *
+   * --cinza-700 é um token de texto: no modo escuro ele inverte para claro.
+   * Usá-lo como fundo de botão deixava texto branco sobre cinza claro —
+   * 1,48:1 de contraste, ilegível justo no botão de fechar o dia.
+   */
+  --botao-neutro: #334155;
+  --zap: #0e6b60;
+
+  /* Vermelho para texto sobre fundo claro; clareia no modo escuro. */
+  --perigo-texto: #b91c1c;
+
   --fundo: #f8fafc;
   --superficie: #ffffff;
   --borda: #cbd5e1;
@@ -28,6 +42,10 @@
     --cinza-500: #94a3b8;
     --cinza-200: #1e293b;
     --cinza-100: #1e293b;
+    /* Continua escuro no modo escuro: é fundo de botão, não cor de texto. */
+    --botao-neutro: #475569;
+    /* O vermelho escuro sobre painel escuro dava 2,26:1 no "✕" de excluir. */
+    --perigo-texto: #f87171;
     --fundo: #0b1220;
     --superficie: #131c2e;
     --borda: #334155;
@@ -212,7 +230,7 @@ body {
   padding: 14px 12px;
   border: none;
   border-radius: 10px;
-  background: var(--cinza-700);
+  background: var(--botao-neutro);
   color: #fff;
   font: inherit;
   font-weight: 700;
@@ -227,7 +245,7 @@ body {
 .botao--dinheiro { background: var(--verde); }
 .botao--cartao { background: var(--azul); }
 .botao--fiado { background: #b45309; }
-.botao--neutro { background: var(--cinza-700); }
+.botao--neutro { background: var(--botao-neutro); }
 .botao--perigo { background: var(--vermelho); }
 .botao--quitar { width: 100%; margin-top: 10px; background: var(--verde); }
 .botao--largo { width: 100%; margin-bottom: 16px; }
@@ -273,7 +291,7 @@ body {
   border: none;
   border-radius: 8px;
   background: var(--cinza-100);
-  color: var(--vermelho);
+  color: var(--perigo-texto);
   font-size: 1rem;
   cursor: pointer;
 }
@@ -394,7 +412,7 @@ body {
 /* ------------------------------------------------------------ histórico */
 
 .acoes-historico { display: grid; gap: 8px; margin-bottom: 16px; }
-.botao--zap { background: #128c7e; }
+.botao--zap { background: var(--zap); }
 
 /* --------------------------------------------------------------- rodapé */
 
