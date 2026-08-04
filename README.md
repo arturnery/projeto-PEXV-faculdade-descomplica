@@ -40,12 +40,14 @@ Estas restrições vieram do usuário, não da minha preferência técnica, e ex
 ## Funcionalidades
 
 - **Registro em dois toques** — escolhe o produto do catálogo, o valor é calculado, toca na forma de pagamento
+- **Catálogo editável pelo dono** — cadastra produto e corrige preço pela própria interface, sem depender de mim
 - **Produto fora do catálogo** — campo livre para o que não está cadastrado
 - **Fechamento do dia** — total geral e quebra por dinheiro, cartão e fiado
 - **Controle de fiado** — quem deve, quanto, desde quando, com quitação por item ou por cliente
 - **Histórico** — todos os dias registrados, com acumulado
 - **Exportação CSV** — abre direto no Excel, em UTF-8 e com `;` como separador
-- **Relatório no WhatsApp** — o texto de fechamento que o dono já mandava para si mesmo
+- **Relatório no WhatsApp** — fechamento do dia e resumo do histórico, com limpeza opcional do aparelho depois do envio
+- **Lembretes por estado** — cobra o envio do resumo antes de fechar e avisa quando há dias acumulados
 - **Instalável e offline** — vira ícone na tela inicial e abre sem rede
 
 ## Stack
@@ -56,7 +58,7 @@ Sem framework, sem bundler, sem passo de build. O que está no repositório é e
 - **JavaScript (ES Modules)** — servidos nativamente pelo navegador
 - **Web Storage API** — persistência local
 - **Service Worker + Web App Manifest** — instalação e funcionamento offline
-- **Vitest + jsdom** — 83 testes automatizados
+- **Vitest + jsdom** — 136 testes automatizados
 - **GitHub Actions** — os testes rodam a cada push
 - **GitHub Pages** — hospedagem estática gratuita
 
@@ -71,7 +73,9 @@ flowchart TD
     B --> D["sales.js<br/>regras de negócio"]
     B --> E["storage.js<br/>persistência"]
     B --> F["report.js<br/>WhatsApp e CSV"]
+    B --> I["catalog.js<br/>catálogo de produtos"]
     D --> G["money.js<br/>aritmética em centavos"]
+    I --> G
     E --> G
     F --> D
     F --> G
@@ -109,6 +113,20 @@ Um backend traria sincronização entre aparelhos e backup automático, mas cust
 
 O app responde do cache e atualiza em segundo plano. Abrir instantaneamente, mesmo sem sinal, vale mais no balcão do que ter o código mais recente já no primeiro toque — uma versão nova passa a valer na abertura seguinte.
 
+### A venda guarda texto, não referência ao produto
+
+O catálogo é editável, então o preço do arroz muda com o tempo. A venda grava o **nome e o valor no momento em que aconteceu** — nunca um ponteiro para o produto. Corrigir o preço hoje não pode reescrever o fechamento da semana passada.
+
+### Limpar o histórico preserva o fiado em aberto
+
+O aparelho é o único lugar onde os dados existem, então o WhatsApp faz o papel de arquivo: o dono envia o resumo e limpa o aparelho para não acumular.
+
+Mas o fiado não quitado não é histórico — é dívida viva, e a aba de fiado lê de todos os dias. Uma limpeza cega faria o dono perder o registro de quem ainda deve, justamente o problema que o app veio resolver. Por isso `limparHistorico` apaga tudo **exceto** as vendas no fiado ainda em aberto, e o dia corrente nunca é tocado.
+
+### O lembrete depende do estado, não é texto fixo
+
+Antes havia um aviso permanente no rodapé. Um aviso que diz sempre a mesma coisa vira parte do cenário e para de ser lido. Agora o lembrete só aparece quando há algo pendente de fato — e ele volta a cobrar se o dono exportou às 10h e vendeu de novo às 15h, porque o resumo enviado não fecha mais com o caixa.
+
 ### Nenhum dado do usuário passa por `innerHTML`
 
 Todo elemento é criado por `dom.js`, que só produz nós de texto. Ver a correção do XSS na tabela [O que mudou da v1 para a v2](#o-que-mudou-da-v1-para-a-v2).
@@ -138,7 +156,7 @@ npm test        # roda a suíte uma vez
 npm run test:watch
 ```
 
-83 testes cobrindo aritmética monetária, regras de venda, agrupamento de fiado, migração de dados, geração de CSV e a proteção contra XSS. O arquivo `app.smoke.test.js` carrega o `index.html` real no jsdom e registra uma venda de ponta a ponta — é o que pega um `id` trocado entre o HTML e o JS, coisa que os testes unitários deixariam passar com a suíte verde.
+136 testes cobrindo aritmética monetária, regras de venda, catálogo de produtos, agrupamento de fiado, migração de dados, controle de exportação, limpeza de histórico, geração de CSV e a proteção contra XSS. O arquivo `app.smoke.test.js` carrega o `index.html` real no jsdom e registra uma venda de ponta a ponta — é o que pega um `id` trocado entre o HTML e o JS, coisa que os testes unitários deixariam passar com a suíte verde.
 
 ## Estrutura de pastas
 
@@ -152,12 +170,14 @@ npm run test:watch
 │   └── style.css           # custom properties, mobile-first, tema claro/escuro
 ├── src/
 │   ├── app.js              # interface: lê o formulário, chama o domínio, desenha
+│   ├── catalog.js          # catálogo de produtos, editável pelo dono
 │   ├── dom.js              # criação de elementos (a barreira contra XSS)
+│   ├── id.js               # identificadores estáveis de venda e produto
 │   ├── money.js            # aritmética em centavos — sem dependências
 │   ├── sales.js            # regras de negócio — sem dependências
 │   ├── storage.js          # localStorage e migração de dados
 │   └── report.js           # relatório de WhatsApp e exportação CSV
-├── tests/                  # 6 arquivos, 83 testes
+├── tests/                  # 7 arquivos, 136 testes
 └── .github/workflows/      # CI: roda a suíte a cada push
 ```
 
@@ -175,14 +195,16 @@ A primeira versão era um único `index.html` de 275 linhas com CSS e JavaScript
 | Chaves `vendas_DD/MM/AAAA`, que ordenam pelo dia do mês | Chaves ISO `AAAA-MM-DD`, com migração automática dos dados antigos |
 | O fiado registrava o nome do cliente e não fazia nada com ele | Aba de fiado: quem deve, quanto, desde quando, com quitação |
 | Só existia "hoje"; nenhum histórico | Aba de histórico com acumulado e exportação CSV |
-| Nenhum teste | 83 testes e CI a cada push |
+| Nenhum teste | 136 testes e CI a cada push |
+| Preços eram constante no código: corrigir o preço do arroz exigia editar o fonte e publicar | Catálogo editável pelo dono, na própria interface |
+| Rodapé com aviso fixo, que vira parte do cenário e para de ser lido | Lembrete que só aparece quando há algo pendente de fato |
+| Nenhuma forma de arquivar e limpar: o aparelho acumulava para sempre | Envio do histórico no WhatsApp com limpeza opcional, preservando o fiado em aberto |
 
 A migração dos dados da v1 roda sozinha na primeira abertura e **não apaga as chaves antigas** — é o histórico real de um comércio em operação, e apagar seria irreversível.
 
 ## Roadmap
 
 - [ ] Backup e restauração a partir do próprio arquivo CSV exportado
-- [ ] Catálogo de produtos editável pela interface (hoje é uma constante em `sales.js`)
 - [ ] Fechamento por período (semana e mês) com comparativo
 - [ ] Sincronização opcional entre aparelhos, sem deixar de funcionar offline
 

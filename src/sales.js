@@ -4,6 +4,8 @@
  * sem navegador.
  */
 
+import { gerarId } from './id.js';
+
 export const TIPOS = Object.freeze(['DINHEIRO', 'CARTAO', 'FIADO']);
 
 export const ROTULO_TIPO = Object.freeze({
@@ -11,30 +13,6 @@ export const ROTULO_TIPO = Object.freeze({
   CARTAO: 'Cartão',
   FIADO: 'Fiado',
 });
-
-/** Catálogo padrão da mercearia. Preços em centavos. */
-export const PRODUTOS = Object.freeze([
-  { nome: 'Arroz 5kg', precoCentavos: 2200 },
-  { nome: 'Feijão 1kg', precoCentavos: 950 },
-  { nome: 'Óleo 900ml', precoCentavos: 890 },
-  { nome: 'Açúcar 1kg', precoCentavos: 550 },
-  { nome: 'Café 500g', precoCentavos: 1550 },
-  { nome: 'Sabão em pó', precoCentavos: 700 },
-  { nome: 'Leite 1L', precoCentavos: 520 },
-  { nome: 'Macarrão 500g', precoCentavos: 430 },
-]);
-
-/**
- * Identificador estável da venda. A versão anterior apagava por índice do
- * array, o que quebra assim que a lista é ordenada ou filtrada — e a lista
- * já era renderizada invertida.
- */
-function gerarId() {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
 
 /** Devolve a lista de erros de uma venda. Lista vazia significa que pode registrar. */
 export function validarVenda({ produto, quantidade, valorCentavos, tipo, cliente }) {
@@ -59,7 +37,13 @@ export function validarVenda({ produto, quantidade, valorCentavos, tipo, cliente
   return erros;
 }
 
-/** Monta o registro de venda já normalizado. Presume que validarVenda passou. */
+/**
+ * Monta o registro de venda já normalizado. Presume que validarVenda passou.
+ *
+ * O produto entra como texto, não como referência ao catálogo: a venda é um
+ * fato consumado, e corrigir o preço do arroz hoje não pode reescrever o
+ * que foi vendido semana passada.
+ */
 export function novaVenda({ produto, quantidade, valorCentavos, tipo, cliente = null, em = new Date() }) {
   return {
     id: gerarId(),

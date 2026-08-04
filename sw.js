@@ -7,7 +7,7 @@
  * com internet instável isso é justamente quando ele mais precisa abrir.
  */
 
-const CACHE = 'venda-do-dia-v2';
+const CACHE = 'venda-do-dia-v2.1';
 
 const SHELL = [
   './',
@@ -16,6 +16,8 @@ const SHELL = [
   './css/style.css',
   './src/app.js',
   './src/dom.js',
+  './src/id.js',
+  './src/catalog.js',
   './src/money.js',
   './src/sales.js',
   './src/storage.js',

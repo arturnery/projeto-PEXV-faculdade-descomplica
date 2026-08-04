@@ -24,6 +24,7 @@
     <button type="button" class="aba" data-aba="hoje" role="tab" aria-selected="true" aria-controls="painel-hoje">Hoje</button>
     <button type="button" class="aba" data-aba="fiado" role="tab" aria-selected="false" aria-controls="painel-fiado">Fiado</button>
     <button type="button" class="aba" data-aba="historico" role="tab" aria-selected="false" aria-controls="painel-historico">Histórico</button>
+    <button type="button" class="aba" data-aba="produtos" role="tab" aria-selected="false" aria-controls="painel-produtos">Produtos</button>
   </nav>
 
   <main>
@@ -111,14 +112,45 @@
         <span class="placar__nota"><span id="historico-dias">0</span> dia(s) registrado(s)</span>
       </div>
 
-      <button type="button" class="botao botao--neutro botao--largo" id="btn-csv">Exportar tudo em CSV</button>
+      <div class="acoes-historico">
+        <button type="button" class="botao botao--zap" id="btn-historico-whatsapp">Enviar histórico no WhatsApp</button>
+        <button type="button" class="botao botao--neutro" id="btn-csv">Exportar tudo em CSV</button>
+      </div>
 
       <div id="lista-historico" class="lista-historico"></div>
+    </section>
+
+    <!-- ------------------------------------------------------- PRODUTOS -->
+    <section id="painel-produtos" data-painel="produtos" role="tabpanel" aria-label="Catálogo de produtos" hidden>
+      <div class="placar placar--produtos">
+        <span class="placar__rotulo">Catálogo</span>
+        <strong class="placar__valor"><span id="produtos-total">0</span></strong>
+        <span class="placar__nota">produto(s) cadastrado(s)</span>
+      </div>
+
+      <form id="form-produto" class="cartao" novalidate>
+        <div class="campo-duplo">
+          <div class="campo">
+            <label for="novoProdutoNome">Novo produto</label>
+            <input type="text" id="novoProdutoNome" placeholder="Ex.: Farinha 1kg" autocomplete="off">
+          </div>
+          <div class="campo">
+            <label for="novoProdutoPreco">Preço (R$)</label>
+            <input type="text" id="novoProdutoPreco" placeholder="0,00" inputmode="decimal" autocomplete="off">
+          </div>
+        </div>
+        <button type="submit" class="botao botao--dinheiro botao--largo" id="btn-add-produto">Adicionar ao catálogo</button>
+      </form>
+
+      <p class="dica-catalogo">Para corrigir um preço, basta digitar o novo valor e sair do campo. Vendas já registradas não mudam.</p>
+
+      <ul id="lista-produtos" class="lista-produtos"></ul>
     </section>
   </main>
 
   <footer class="rodape">
-    <p>Os dados ficam salvos neste aparelho. Exporte o CSV de vez em quando para não depender só dele.</p>
+    <p id="lembrete" class="lembrete" role="status" aria-live="polite" hidden></p>
+    <p class="rodape__nota">Os dados ficam salvos apenas neste aparelho.</p>
   </footer>
 
   <script type="module" src="./src/app.js"></script>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gerarCSV, gerarTextoWhatsApp } from '../src/report.js';
+import { gerarCSV, gerarTextoHistoricoWhatsApp, gerarTextoWhatsApp } from '../src/report.js';
 
 const venda = (extras = {}) => ({
   id: 'x',
@@ -49,6 +49,65 @@ describe('gerarTextoWhatsApp', () => {
     ]);
 
     expect(texto).not.toContain('*FIADO EM ABERTO');
+  });
+});
+
+describe('gerarTextoHistoricoWhatsApp', () => {
+  const dias = [
+    venda({ data: '2026-07-28', valorCentavos: 1000, tipo: 'DINHEIRO' }),
+    venda({ data: '2026-07-28', valorCentavos: 2000, tipo: 'CARTAO' }),
+    venda({ data: '2026-07-30', valorCentavos: 500, tipo: 'FIADO', cliente: 'Dona Maria' }),
+  ];
+
+  it('mostra o período coberto, do mais antigo ao mais recente', () => {
+    const texto = gerarTextoHistoricoWhatsApp(dias);
+
+    expect(texto).toContain('Período: 28/07/2026 a 30/07/2026');
+    expect(texto).toContain('2 dia(s) com movimento');
+  });
+
+  it('soma o período inteiro e quebra por pagamento', () => {
+    const texto = gerarTextoHistoricoWhatsApp(dias);
+
+    expect(texto).toContain('*TOTAL DO PERÍODO:* R$ 35,00');
+    expect(texto).toContain('Dinheiro: R$ 10,00');
+    expect(texto).toContain('Cartão: R$ 20,00');
+  });
+
+  it('resume dia a dia, do mais recente para o mais antigo', () => {
+    const linhas = gerarTextoHistoricoWhatsApp(dias).split('\n');
+    const inicio = linhas.indexOf('*POR DIA:*');
+
+    expect(linhas[inicio + 1]).toBe('30/07/2026: R$ 5,00');
+    expect(linhas[inicio + 2]).toBe('28/07/2026: R$ 30,00');
+  });
+
+  it('fecha com o fiado em aberto, que é o que não pode se perder na limpeza', () => {
+    const texto = gerarTextoHistoricoWhatsApp(dias);
+
+    expect(texto).toContain('*FIADO EM ABERTO — R$ 5,00:*');
+    expect(texto).toContain('Dona Maria: R$ 5,00');
+  });
+
+  it('não lista fiado já quitado', () => {
+    const texto = gerarTextoHistoricoWhatsApp([
+      venda({ tipo: 'FIADO', cliente: 'Zé', pagoEm: '2026-07-30T18:00:00.000Z' }),
+    ]);
+
+    expect(texto).not.toContain('FIADO EM ABERTO');
+  });
+
+  it('não quebra com histórico vazio', () => {
+    expect(gerarTextoHistoricoWhatsApp([])).toContain('Nenhuma venda registrada.');
+  });
+
+  it('resume por dia em vez de listar venda a venda', () => {
+    // Um mês de mercearia venda a venda viraria uma mensagem que o WhatsApp
+    // trunca; o detalhe item a item continua saindo pelo CSV.
+    const muitas = Array.from({ length: 200 }, () => venda({ data: '2026-07-28' }));
+    const linhas = gerarTextoHistoricoWhatsApp(muitas).split('\n');
+
+    expect(linhas.length).toBeLessThan(20);
   });
 });
 

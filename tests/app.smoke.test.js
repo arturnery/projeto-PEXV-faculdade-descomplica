@@ -27,6 +27,16 @@ function preencher(campos) {
 const clicar = (seletor) => document.querySelector(seletor).click();
 const texto = (seletor) => document.querySelector(seletor).textContent;
 
+/** Escolhe no select a opção de um produto pelo nome, não pela posição. */
+function escolherProduto(nome) {
+  const opcao = [...document.querySelectorAll('#produto option')]
+    .find((o) => o.textContent.startsWith(nome));
+
+  const select = document.getElementById('produto');
+  select.value = opcao.value;
+  select.dispatchEvent(new window.Event('change'));
+}
+
 beforeAll(async () => {
   document.body.innerHTML = html.match(/<body[^>]*>([\s\S]*)<\/body>/i)[1];
   localStorage.clear();
@@ -48,9 +58,13 @@ describe('o app sobe em cima do HTML publicado', () => {
   });
 
   it('preenche o catálogo de produtos no select', () => {
-    const opcoes = document.querySelectorAll('#produto option');
-    expect(opcoes.length).toBeGreaterThan(1);
-    expect(opcoes[1].textContent).toContain('Arroz 5kg');
+    const opcoes = [...document.querySelectorAll('#produto option')];
+
+    expect(opcoes.length).toBe(9); // o placeholder + os 8 do catálogo padrão
+    expect(opcoes.some((o) => o.textContent.startsWith('Arroz 5kg'))).toBe(true);
+    // A opção guarda o id do produto, não a posição: a lista é reordenada
+    // por nome a cada inclusão.
+    expect(opcoes[1].value).not.toBe('0');
   });
 
   it('mostra a data de hoje já formatada', () => {
@@ -65,8 +79,7 @@ describe('o app sobe em cima do HTML publicado', () => {
 
 describe('registrar uma venda', () => {
   it('calcula o valor sozinho ao escolher produto e quantidade', () => {
-    document.getElementById('produto').value = '0'; // Arroz 5kg, R$ 22,00
-    document.getElementById('produto').dispatchEvent(new window.Event('change'));
+    escolherProduto('Arroz 5kg'); // R$ 22,00
     preencher({ quantidade: '2' });
 
     expect(document.getElementById('valor').value).toBe('44,00');
@@ -102,7 +115,8 @@ describe('registrar uma venda', () => {
   });
 
   it('grava no localStorage em centavos, não em float', () => {
-    const chave = Object.keys(localStorage).find((k) => k.startsWith('vendadodia:v2:'));
+    // A chave do dia tem cara de data: o catálogo mora sob o mesmo prefixo.
+    const chave = Object.keys(localStorage).find((k) => /^vendadodia:v2:\d{4}-\d{2}-\d{2}$/.test(k));
     const vendas = JSON.parse(localStorage.getItem(chave));
 
     expect(vendas).toHaveLength(2);
@@ -127,6 +141,168 @@ describe('a aba de histórico acumula os dias', () => {
 
     expect(texto('#historico-dias')).toBe('1');
     expect(texto('#historico-acumulado')).toBe('49,00');
+  });
+});
+
+describe('aba de produtos: o dono edita o próprio catálogo', () => {
+  const nomesNoSelect = () =>
+    [...document.querySelectorAll('#produto option')].map((o) => o.textContent);
+
+  it('lista o catálogo com a contagem', () => {
+    clicar('[data-aba="produtos"]');
+
+    expect(texto('#produtos-total')).toBe('8');
+    expect(texto('#lista-produtos')).toContain('Arroz 5kg');
+  });
+
+  it('cadastra um produto novo e ele aparece no select de venda', () => {
+    preencher({ novoProdutoNome: 'Farinha 1kg', novoProdutoPreco: '6,50' });
+    clicar('#btn-add-produto');
+
+    expect(texto('#produtos-total')).toBe('9');
+    expect(nomesNoSelect().some((n) => n.startsWith('Farinha 1kg — R$ 6,50'))).toBe(true);
+  });
+
+  it('recusa produto repetido, mesmo escrito sem acento', () => {
+    preencher({ novoProdutoNome: 'feijao 1kg', novoProdutoPreco: '9,90' });
+    clicar('#btn-add-produto');
+
+    expect(texto('#aviso')).toContain('Já existe um produto');
+    expect(texto('#produtos-total')).toBe('9');
+  });
+
+  it('recusa produto sem preço', () => {
+    preencher({ novoProdutoNome: 'Vinagre', novoProdutoPreco: '' });
+    clicar('#btn-add-produto');
+
+    expect(texto('#aviso')).toContain('preço');
+    expect(texto('#produtos-total')).toBe('9');
+  });
+
+  it('altera o preço digitando no campo da linha', () => {
+    const linha = [...document.querySelectorAll('.produto')]
+      .find((li) => li.textContent.startsWith('Arroz 5kg'));
+    const campo = linha.querySelector('.produto__preco');
+
+    expect(campo.value).toBe('22,00');
+    campo.value = '25,90';
+    campo.dispatchEvent(new window.Event('change'));
+
+    expect(nomesNoSelect().some((n) => n.startsWith('Arroz 5kg — R$ 25,90'))).toBe(true);
+  });
+
+  it('o preço novo vale para a próxima venda', () => {
+    clicar('[data-aba="hoje"]');
+    escolherProduto('Arroz 5kg');
+    preencher({ quantidade: '1' });
+
+    expect(document.getElementById('valor').value).toBe('25,90');
+  });
+
+  it('mas não reescreve o que já foi vendido', () => {
+    // A venda é um fato consumado: o arroz saiu a 22,00 naquele momento.
+    const chave = Object.keys(localStorage).find((k) => /^vendadodia:v2:\d{4}-\d{2}-\d{2}$/.test(k));
+    const primeira = JSON.parse(localStorage.getItem(chave))[0];
+
+    expect(primeira.valorCentavos).toBe(4400);
+  });
+
+  it('remove produto do catálogo e do select', () => {
+    clicar('[data-aba="produtos"]');
+    window.confirm = () => true;
+
+    const linha = [...document.querySelectorAll('.produto')]
+      .find((li) => li.textContent.startsWith('Farinha 1kg'));
+    linha.querySelector('.botao-excluir').click();
+
+    expect(texto('#produtos-total')).toBe('8');
+    expect(nomesNoSelect().some((n) => n.startsWith('Farinha 1kg'))).toBe(false);
+  });
+});
+
+describe('lembrete de exportar', () => {
+  it('cobra o envio enquanto o dia não foi exportado', () => {
+    clicar('[data-aba="hoje"]');
+
+    expect(document.getElementById('lembrete').hidden).toBe(false);
+    expect(texto('#lembrete')).toContain('envie o resumo no WhatsApp');
+  });
+
+  it('para de cobrar depois que o resumo é enviado', () => {
+    window.open = () => null;
+    clicar('#btn-whatsapp');
+
+    expect(texto('#lembrete')).not.toContain('envie o resumo no WhatsApp');
+  });
+
+  it('volta a cobrar quando entra venda nova depois do envio', () => {
+    preencher({ produtoCustom: 'Bolacha', valor: '3,00' });
+    clicar('[data-pagamento="DINHEIRO"]');
+
+    expect(texto('#lembrete')).toContain('envie o resumo no WhatsApp');
+  });
+});
+
+describe('exportar histórico e limpar o aparelho', () => {
+  const ONTEM = '2026-01-02';
+
+  function semearOntem() {
+    localStorage.setItem(`vendadodia:v2:${ONTEM}`, JSON.stringify([
+      { id: 'v-ontem', produto: 'Arroz', quantidade: 1, valorCentavos: 2200, tipo: 'DINHEIRO', cliente: null, pagoEm: null, registradaEm: `${ONTEM}T09:00:00.000Z` },
+      { id: 'f-ontem', produto: 'Leite', quantidade: 1, valorCentavos: 500, tipo: 'FIADO', cliente: 'Seu Zé', pagoEm: null, registradaEm: `${ONTEM}T10:00:00.000Z` },
+    ]));
+  }
+
+  it('avisa que há dias anteriores guardados', () => {
+    semearOntem();
+    clicar('[data-aba="historico"]');
+
+    expect(texto('#lembrete')).toContain('dia(s) anterior(es) guardado(s)');
+  });
+
+  it('monta a mensagem com o total do período e o fiado em aberto', () => {
+    let enviado = '';
+    window.open = (url) => { enviado = decodeURIComponent(url); return null; };
+    window.confirm = () => false;
+
+    clicar('#btn-historico-whatsapp');
+
+    expect(enviado).toContain('HISTÓRICO DE VENDAS');
+    expect(enviado).toContain('02/01/2026');
+    expect(enviado).toContain('FIADO EM ABERTO');
+    expect(enviado).toContain('Seu Zé');
+  });
+
+  it('não apaga nada se o dono recusar', () => {
+    expect(localStorage.getItem(`vendadodia:v2:${ONTEM}`)).not.toBeNull();
+  });
+
+  it('apaga os dias anteriores quando confirmado, preservando o fiado em aberto', () => {
+    window.open = () => null;
+    window.confirm = () => true;
+
+    clicar('#btn-historico-whatsapp');
+
+    const restante = JSON.parse(localStorage.getItem(`vendadodia:v2:${ONTEM}`));
+    expect(restante).toHaveLength(1);
+    expect(restante[0].id).toBe('f-ontem'); // o fiado do Seu Zé continua devido
+  });
+
+  it('mantém as vendas de hoje intactas', () => {
+    const chaveHoje = Object.keys(localStorage)
+      .find((k) => /^vendadodia:v2:\d{4}-\d{2}-\d{2}$/.test(k) && !k.endsWith(ONTEM));
+
+    expect(JSON.parse(localStorage.getItem(chaveHoje)).length).toBeGreaterThan(0);
+  });
+
+  it('e o Seu Zé continua aparecendo na aba de fiado', () => {
+    clicar('[data-aba="fiado"]');
+
+    // Dona Maria (5,00 de hoje) + Seu Zé (5,00 de ontem, sobrevivente da limpeza).
+    expect(texto('#lista-fiado')).toContain('Seu Zé');
+    expect(texto('#lista-fiado')).toContain('Dona Maria');
+    expect(texto('#fiado-clientes')).toBe('2');
+    expect(texto('#fiado-total')).toBe('10,00');
   });
 });
 

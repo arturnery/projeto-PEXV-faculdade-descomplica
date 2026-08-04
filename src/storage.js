@@ -10,6 +10,11 @@ import { parseCentavos } from './money.js';
 
 const PREFIXO = 'vendadodia:v2:';
 const MARCA_MIGRACAO = 'vendadodia:migracao-v1-concluida';
+const CHAVE_EXPORTACOES = 'vendadodia:v2:exportacoes';
+
+// Chaves que guardam configuração, não vendas. Precisam ficar de fora de
+// listarDias, senão viram "dias" no histórico.
+const CHAVES_RESERVADAS = new Set([CHAVE_EXPORTACOES, `${PREFIXO}catalogo`]);
 
 /**
  * Data local no formato AAAA-MM-DD.
@@ -58,9 +63,12 @@ export function listarDias(store = localStorage) {
 
   for (let i = 0; i < store.length; i += 1) {
     const chave = store.key(i);
-    if (chave && chave.startsWith(PREFIXO)) {
-      dias.push(chave.slice(PREFIXO.length));
-    }
+    if (!chave || !chave.startsWith(PREFIXO) || CHAVES_RESERVADAS.has(chave)) continue;
+
+    const iso = chave.slice(PREFIXO.length);
+    // Só o que tem cara de data entra: o catálogo e o registro de
+    // exportações moram sob o mesmo prefixo e não são dias de venda.
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) dias.push(iso);
   }
 
   // AAAA-MM-DD ordena corretamente como texto — foi por isso que trocamos
@@ -87,6 +95,87 @@ export function atualizarVenda(id, alterar, store = localStorage) {
     return true;
   }
   return false;
+}
+
+/* ------------------------------------------------------- exportações */
+
+function lerExportacoes(store = localStorage) {
+  try {
+    const bruto = store.getItem(CHAVE_EXPORTACOES);
+    const dados = bruto ? JSON.parse(bruto) : {};
+    return dados && typeof dados === 'object' ? dados : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Registra que o resumo de um dia foi enviado, para o lembrete parar de cobrar. */
+export function marcarExportado(iso, store = localStorage, em = new Date()) {
+  const exportacoes = lerExportacoes(store);
+  exportacoes[iso] = em.toISOString();
+  store.setItem(CHAVE_EXPORTACOES, JSON.stringify(exportacoes));
+}
+
+export function ultimaExportacao(iso, store = localStorage) {
+  return lerExportacoes(store)[iso] ?? null;
+}
+
+/**
+ * Diz se o dia ainda precisa ser enviado no WhatsApp.
+ *
+ * Não basta perguntar "já exportou alguma vez": se o dono exportou às 15h e
+ * vendeu mais depois, o que ele mandou não fecha mais com o caixa. Por isso
+ * a comparação é contra a hora da última venda, não contra um booleano.
+ */
+export function precisaExportar(iso, vendas, store = localStorage) {
+  if (!Array.isArray(vendas) || vendas.length === 0) return false;
+
+  const exportadoEm = ultimaExportacao(iso, store);
+  if (!exportadoEm) return true;
+
+  const ultimaVenda = vendas
+    .map((venda) => venda.registradaEm)
+    .filter(Boolean)
+    .sort()
+    .at(-1);
+
+  return ultimaVenda ? ultimaVenda > exportadoEm : false;
+}
+
+/* ----------------------------------------------------- limpar histórico */
+
+/**
+ * Apaga os dias anteriores a `ate`, preservando o fiado que ainda não foi pago.
+ *
+ * O fiado em aberto não é histórico: é dívida viva, e a aba de fiado lê de
+ * todos os dias. Apagar em bloco faria o dono perder o registro de quem
+ * ainda deve — justamente o problema que o app veio resolver.
+ *
+ * O dia de hoje nunca é tocado: ainda está em andamento.
+ */
+export function limparHistorico(ate, store = localStorage) {
+  let diasApagados = 0;
+  let vendasApagadas = 0;
+  let fiadosPreservados = 0;
+
+  for (const iso of listarDias(store)) {
+    if (iso >= ate) continue;
+
+    const vendas = lerDia(iso, store);
+    const manter = vendas.filter((venda) => venda.tipo === 'FIADO' && !venda.pagoEm);
+
+    vendasApagadas += vendas.length - manter.length;
+    fiadosPreservados += manter.length;
+
+    if (manter.length === 0) {
+      store.removeItem(chaveDoDia(iso));
+      diasApagados += 1;
+    } else {
+      salvarDia(iso, manter, store);
+    }
+  }
+
+  return { diasApagados, vendasApagadas, fiadosPreservados };
 }
 
 /**

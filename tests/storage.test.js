@@ -6,9 +6,13 @@ import {
   formatarDataBR,
   lerDia,
   lerTodas,
+  limparHistorico,
   listarDias,
+  marcarExportado,
   migrarV1,
+  precisaExportar,
   salvarDia,
+  ultimaExportacao,
 } from '../src/storage.js';
 
 /** localStorage falso: mesma interface, sem precisar de navegador. */
@@ -86,6 +90,127 @@ describe('listarDias', () => {
     salvarDia('2026-07-30', [], store);
 
     expect(listarDias(store)).toEqual(['2026-07-30']);
+  });
+
+  it('não trata o catálogo nem as exportações como dias de venda', () => {
+    // As três chaves moram sob o mesmo prefixo; só as que têm cara de data
+    // são dias. Sem isso, o catálogo apareceria como uma linha no histórico.
+    const store = criarStore({
+      'vendadodia:v2:catalogo': '[]',
+      'vendadodia:v2:exportacoes': '{}',
+    });
+    salvarDia('2026-07-30', [], store);
+
+    expect(listarDias(store)).toEqual(['2026-07-30']);
+  });
+});
+
+describe('controle de exportação', () => {
+  const venda = (registradaEm) => ({ id: registradaEm, valorCentavos: 100, tipo: 'DINHEIRO', registradaEm });
+
+  it('cobra a exportação quando o dia tem venda e nunca foi enviado', () => {
+    const store = criarStore();
+    expect(precisaExportar('2026-07-30', [venda('2026-07-30T09:00:00.000Z')], store)).toBe(true);
+  });
+
+  it('não cobra nada quando não houve venda', () => {
+    expect(precisaExportar('2026-07-30', [], criarStore())).toBe(false);
+  });
+
+  it('para de cobrar depois do envio', () => {
+    const store = criarStore();
+    const vendas = [venda('2026-07-30T09:00:00.000Z')];
+
+    marcarExportado('2026-07-30', store, new Date('2026-07-30T10:00:00.000Z'));
+
+    expect(precisaExportar('2026-07-30', vendas, store)).toBe(false);
+    expect(ultimaExportacao('2026-07-30', store)).toBe('2026-07-30T10:00:00.000Z');
+  });
+
+  it('volta a cobrar se o dono vendeu mais depois de exportar', () => {
+    // O resumo enviado às 10h não fecha mais com o caixa se houve venda às 15h.
+    const store = criarStore();
+    marcarExportado('2026-07-30', store, new Date('2026-07-30T10:00:00.000Z'));
+
+    const vendas = [venda('2026-07-30T09:00:00.000Z'), venda('2026-07-30T15:00:00.000Z')];
+
+    expect(precisaExportar('2026-07-30', vendas, store)).toBe(true);
+  });
+
+  it('controla cada dia separadamente', () => {
+    const store = criarStore();
+    marcarExportado('2026-07-29', store, new Date('2026-07-29T20:00:00.000Z'));
+
+    expect(precisaExportar('2026-07-30', [venda('2026-07-30T09:00:00.000Z')], store)).toBe(true);
+  });
+});
+
+describe('limparHistorico', () => {
+  const hoje = '2026-07-30';
+
+  const dinheiro = (id) => ({ id, tipo: 'DINHEIRO', valorCentavos: 1000, pagoEm: null, registradaEm: `${id}T09:00:00.000Z` });
+  const fiado = (id, pagoEm = null) => ({ id, tipo: 'FIADO', valorCentavos: 500, cliente: 'Dona Maria', pagoEm, registradaEm: `2026-07-01T09:00:00.000Z` });
+
+  it('apaga os dias anteriores', () => {
+    const store = criarStore();
+    salvarDia('2026-07-28', [dinheiro('2026-07-28')], store);
+    salvarDia('2026-07-29', [dinheiro('2026-07-29')], store);
+
+    const resultado = limparHistorico(hoje, store);
+
+    expect(resultado).toMatchObject({ diasApagados: 2, vendasApagadas: 2, fiadosPreservados: 0 });
+    expect(listarDias(store)).toEqual([]);
+  });
+
+  it('nunca toca no dia de hoje, que ainda está em andamento', () => {
+    const store = criarStore();
+    salvarDia(hoje, [dinheiro('a')], store);
+    salvarDia('2026-07-29', [dinheiro('b')], store);
+
+    limparHistorico(hoje, store);
+
+    expect(listarDias(store)).toEqual([hoje]);
+    expect(lerDia(hoje, store)).toHaveLength(1);
+  });
+
+  it('preserva o fiado que ainda não foi pago', () => {
+    // Fiado em aberto não é histórico: é dívida viva. Apagar faria o dono
+    // perder o registro de quem ainda deve.
+    const store = criarStore();
+    salvarDia('2026-07-01', [dinheiro('x'), fiado('devendo')], store);
+
+    const resultado = limparHistorico(hoje, store);
+
+    expect(resultado).toMatchObject({ vendasApagadas: 1, fiadosPreservados: 1, diasApagados: 0 });
+
+    const restante = lerDia('2026-07-01', store);
+    expect(restante).toHaveLength(1);
+    expect(restante[0].id).toBe('devendo');
+  });
+
+  it('apaga o fiado que já foi quitado', () => {
+    const store = criarStore();
+    salvarDia('2026-07-01', [fiado('quitado', '2026-07-10T12:00:00.000Z')], store);
+
+    limparHistorico(hoje, store);
+
+    expect(listarDias(store)).toEqual([]);
+  });
+
+  it('remove a chave do dia quando não sobra nada nele', () => {
+    const store = criarStore();
+    salvarDia('2026-07-01', [dinheiro('x')], store);
+
+    limparHistorico(hoje, store);
+
+    expect(store.getItem(chaveDoDia('2026-07-01'))).toBeNull();
+  });
+
+  it('não faz nada quando só existe o dia de hoje', () => {
+    const store = criarStore();
+    salvarDia(hoje, [dinheiro('a')], store);
+
+    expect(limparHistorico(hoje, store)).toMatchObject({ diasApagados: 0, vendasApagadas: 0 });
   });
 });
 
