@@ -59,7 +59,7 @@ Sem framework, sem bundler, sem passo de build. O que está no repositório é e
 - **JavaScript (ES Modules)** — servidos nativamente pelo navegador
 - **Web Storage API** — persistência local
 - **Service Worker + Web App Manifest** — instalação e funcionamento offline
-- **Vitest + jsdom** — 136 testes automatizados
+- **Vitest + jsdom** — 155 testes automatizados
 - **GitHub Actions** — os testes rodam a cada push
 - **GitHub Pages** — hospedagem estática gratuita
 
@@ -157,7 +157,7 @@ npm test        # roda a suíte uma vez
 npm run test:watch
 ```
 
-136 testes cobrindo aritmética monetária, regras de venda, catálogo de produtos, agrupamento de fiado, migração de dados, controle de exportação, limpeza de histórico, geração de CSV e a proteção contra XSS. O arquivo `app.smoke.test.js` carrega o `index.html` real no jsdom e registra uma venda de ponta a ponta — é o que pega um `id` trocado entre o HTML e o JS, coisa que os testes unitários deixariam passar com a suíte verde.
+155 testes cobrindo aritmética monetária, regras de venda, catálogo de produtos, agrupamento de fiado, migração de dados, controle de exportação, limpeza de histórico, geração de CSV e a proteção contra XSS. O arquivo `app.smoke.test.js` carrega o `index.html` real no jsdom e registra uma venda de ponta a ponta — é o que pega um `id` trocado entre o HTML e o JS, coisa que os testes unitários deixariam passar com a suíte verde.
 
 ## Estrutura de pastas
 
@@ -178,7 +178,7 @@ npm run test:watch
 │   ├── sales.js            # regras de negócio — sem dependências
 │   ├── storage.js          # localStorage e migração de dados
 │   └── report.js           # relatório de WhatsApp e exportação CSV
-├── tests/                  # 7 arquivos, 136 testes
+├── tests/                  # 8 arquivos, 155 testes
 └── .github/workflows/      # CI: roda a suíte a cada push
 ```
 
@@ -196,7 +196,7 @@ A primeira versão era um único `index.html` de 275 linhas com CSS e JavaScript
 | Chaves `vendas_DD/MM/AAAA`, que ordenam pelo dia do mês | Chaves ISO `AAAA-MM-DD`, com migração automática dos dados antigos |
 | O fiado registrava o nome do cliente e não fazia nada com ele | Aba de fiado: quem deve, quanto, desde quando, com quitação |
 | Só existia "hoje"; nenhum histórico | Aba de histórico com acumulado e exportação CSV |
-| Nenhum teste | 136 testes e CI a cada push |
+| Nenhum teste | 155 testes e CI a cada push |
 | Preços eram constante no código: corrigir o preço do arroz exigia editar o fonte e publicar | Catálogo editável pelo dono, na própria interface |
 | Rodapé com aviso fixo, que vira parte do cenário e para de ser lido | Lembrete que só aparece quando há algo pendente de fato |
 | Nenhuma forma de arquivar e limpar: o aparelho acumulava para sempre | Envio do histórico no WhatsApp com limpeza opcional, preservando o fiado em aberto |
